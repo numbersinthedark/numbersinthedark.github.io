@@ -1,7 +1,7 @@
 // Numbers In The Dark. Only public routes and fixed interaction labels.
 (()=>{
   if(location.origin!=='https://numbersinthedark.github.io'||window.top!==window.self)return
-  const site=''
+  const site='numbers-in-the-dark'
   if(!site)return
   const endpoint='https://'+site+'.goatcounter.com/count'
   const tracker=document.createElement('script')
