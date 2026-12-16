@@ -6,8 +6,8 @@
   const endpoint='https://'+site+'.goatcounter.com/count'
   const tracker=document.createElement('script')
   window.goatcounter={no_onload:true,endpoint}
-  tracker.src='/count.js'
-  tracker.integrity='sha384-H59tCWoPVayPxiparBJF/NwzpdiYgBB8pb/Z4WHb+OPGBjDFuvx/rdYZmarKHEvu'
+  tracker.src='/count-v2.js'
+  tracker.integrity='sha384-BVtYiYOQtyrztK7WmwQC3op1w1spd0/O3dIq8N/mZf3f8FcbxiwCXvMp8Uruqn4j'
   tracker.referrerPolicy='no-referrer'
   tracker.dataset.goatcounter=endpoint
   const pending=[]
@@ -20,6 +20,19 @@
   const landing=document.getElementById('landing')
   const article=landing?null:document.querySelector('article')
   let path='',seen=new Set(),seconds=0,lastActive=Date.now()
+  function readCampaign(search){
+    const params=new URLSearchParams(search)
+    const tag=name=>{
+      const value=params.get(name)||''
+      return /^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,63}$/.test(value)?value:''
+    }
+    const name=tag('utm_campaign')||tag('campaign')
+    if(!name)return ''
+    const source=tag('utm_source')||tag('source')||tag('src')||tag('ref')
+    const clean=new URLSearchParams({utm_campaign:name})
+    if(source)clean.set('utm_source',source)
+    return '?'+clean.toString()
+  }
   function page(){
     const next=landing?(location.hash==='#author'?'/about/':'/'):location.pathname.replace(/index\.html$/,'')
     if(path===next)return
@@ -27,9 +40,10 @@
     if(!referrer&&document.referrer){
       try{referrer=new URL(document.referrer).origin}catch{}
     }
+    const campaignTags=path?'':readCampaign(location.search)
     path=next
     seen.clear()
-    count({path,title:document.title,referrer})
+    count({path,title:document.title,referrer,campaignTags})
   }
   page()
   window.addEventListener('hashchange',page)
