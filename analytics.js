@@ -6,7 +6,8 @@
   const endpoint='https://'+site+'.goatcounter.com/count'
   const tracker=document.createElement('script')
   window.goatcounter={no_onload:true,endpoint}
-  tracker.src='https://gc.zgo.at/count.js'
+  tracker.src='/count.js'
+  tracker.integrity='sha384-H59tCWoPVayPxiparBJF/NwzpdiYgBB8pb/Z4WHb+OPGBjDFuvx/rdYZmarKHEvu'
   tracker.referrerPolicy='no-referrer'
   tracker.dataset.goatcounter=endpoint
   const pending=[]

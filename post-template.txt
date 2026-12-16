@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://numbers-in-the-dark.goatcounter.com; connect-src 'self' https://numbers-in-the-dark.goatcounter.com; font-src 'self' data:; media-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action https://buttondown.com">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@@TITLE@@ · Numbers In The Dark</title>
+<link rel="alternate" type="application/rss+xml" title="Numbers In The Dark" href="https://numbersinthedark.github.io/feed.xml">
+<link rel="stylesheet" href="../../fonts.css">
+<link rel="stylesheet" href="../../style.css">
+<script defer src="../../navigation.js"></script>
+<script defer src="../../subscribe.js"></script>
+<script defer src="../../trees.js"></script>
+<script defer src="../../analytics.js"></script>
+</head><body class="essay">
+<canvas aria-hidden="true"></canvas>
+<header><noscript><a href="../../index.html">Numbers In The Dark</a> · <a href="../../feed.xml">RSS</a></noscript></header>
+@@ARTICLE@@
+<footer></footer>
+</body></html>
