@@ -1,5 +1,5 @@
 (()=>{
- const username=''
+ const username='numbersinthedark'
  const nav=document.querySelector('header nav')
  if(!nav||document.querySelector('[data-subscribe]'))return
  const toggle=document.createElement('button')
