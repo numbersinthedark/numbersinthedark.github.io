@@ -2,7 +2,7 @@
 const c=document.querySelector('canvas'),ctx=c.getContext('2d'),rand=Math.random,dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 let W,H,L,nodes,active,kids,phase,time,wait,rate=1,paused=matchMedia('(prefers-reduced-motion: reduce)').matches
 
-let walls=[], masks=[], dirty=true, scale=1, dx=0, dy=0
+let walls=[], dirty=true, scale=1, dx=0, dy=0
 function pageHeight(){
  return Math.max(innerHeight,Math.ceil(document.querySelector('footer').getBoundingClientRect().bottom+scrollY))
 }
@@ -19,8 +19,8 @@ function fit(){
 }
 function invalidate(){dirty=true}
 function measure(){
- masks=[]
- function box(x,y,r,b){y+=scrollY;b+=scrollY;masks.push([(x-dx-10)/scale,(y-dy-10)/scale,(r-dx+10)/scale,(b-dy+10)/scale])}
+ const next=[]
+ function box(x,y,r,b){y+=scrollY;b+=scrollY;next.push([(x-dx-10)/scale,(y-dy-10)/scale,(r-dx+10)/scale,(b-dy+10)/scale])}
  for(const el of document.querySelectorAll('header svg,h1,header,footer,blockquote,.post,details,hr,main,article')){
  if(!el.getClientRects().length)continue
  const {left:x,top:y,right:r,bottom:b}=el.getBoundingClientRect()
@@ -29,9 +29,59 @@ function measure(){
  if(+parseFloat(css.borderLeftWidth))box(x,y,x+parseFloat(css.borderLeftWidth),b)
  if(+parseFloat(css.borderRightWidth))box(r-parseFloat(css.borderRightWidth),y,r,b)
  }
- // A scrolling obstacle may cover an old branch. Mask it until clear.
- walls=masks.filter(rect=>!nodes.some(b=>blocked(b,[rect])))
  dirty=false
+ if(JSON.stringify(next)===JSON.stringify(walls))return
+ walls=next
+ if(!nodes.length)return
+ // A layout change can move an obstacle across an existing branch.
+ // First pivot the branch around its fixed parent. Only re-anchor a
+ // whole tree if no pivot works or its seed itself is now obstructed.
+ for(const tree of trees){
+  const group=nodes.filter(b=>b.tree===tree.root)
+  for(const joint of group){
+   if(!blocked(joint))continue
+   if(joint.p&&pivot(joint,group))continue
+   if(!relocate(group)){start();return}
+   break
+  }
+ }
+ for(const b of nodes){b.ox=b.x;b.oy=b.y}
+ asleep=false;quiet=age=0
+}
+function pivot(joint,group){
+ const moved=new Set([joint])
+ for(const b of group)if(moved.has(b.p))moved.add(b)
+ const original=Array.from(moved,b=>[b,b.x,b.y])
+ const p=joint.p
+ for(let i=1;i<=90;i++)for(const sign of [1,-1]){
+  const turn=sign*i*Math.PI/90,c=Math.cos(turn),s=Math.sin(turn)
+  for(const [b,x,y] of original){
+   b.x=p.x+(x-p.x)*c-(y-p.y)*s
+   b.y=p.y+(x-p.x)*s+(y-p.y)*c
+  }
+  if(original.every(([b])=>legal(b,nodes))){
+   for(const b of moved){b.a+=turn;b.vx=b.vy=0}
+   return true
+  }
+ }
+ for(const [b,x,y] of original){b.x=x;b.y=y}
+ return false
+}
+function relocate(group){
+ const original=group.map(b=>[b,b.x,b.y]),others=nodes.filter(b=>b.tree!==group[0])
+ const root=group[0]
+ for(let i=1;i<=400;i++){
+  const radius=4*Math.pow(i,.8),theta=i*2.399963229728653
+  const x=radius*Math.cos(theta),y=radius*Math.sin(theta)
+  for(const [b,u,v] of original){b.x=u+x;b.y=v+y}
+  if(root.x<8||root.x>W-8||root.y<8||root.y>H-8||blocked(root))continue
+  if(others.some(q=>dist(root,q)<15||(q.p&&gap(root,q)<8)))continue
+  if(group.every(b=>!b.p||legal(b,others))){
+   for(const b of group)b.vx=b.vy=0
+   return true
+  }
+ }
+ return false
 }
 function blocked(b,rects=walls){
  const a=b.p||b,dx=b.x-a.x,dy=b.y-a.y
@@ -130,9 +180,20 @@ function settle(){
  const push=d=>3*Math.max(0,1-d/25)**2
  b.fx+=push(b.x-8)-push(W-8-b.x);b.fy+=push(b.y-8)-push(H-8-b.y)
  for(const [l,t,r,d] of walls){
- let x=b.x-Math.max(l,Math.min(r,b.x)),y=b.y-Math.max(t,Math.min(d,b.y)),m=Math.hypot(x,y)
- if(m>0&&m<25){b.fx+=x*push(m)/m;b.fy+=y*push(m)/m}
+ // Apply a cushion to links as well as their endpoints.
+ if(Math.min(b.x,b.p.x)>r+25||Math.max(b.x,b.p.x)<l-25||
+    Math.min(b.y,b.p.y)>d+25||Math.max(b.y,b.p.y)<t-25)continue
+ for(let i=1;i<=4;i++){
+  const u=i/4,px=b.p.x+(b.x-b.p.x)*u,py=b.p.y+(b.y-b.p.y)*u
+  const x=px-Math.max(l,Math.min(r,px)),y=py-Math.max(t,Math.min(d,py)),m=Math.hypot(x,y)
+  if(!m||m>=25)continue
+  const k=push(m)*(i===4?1:.35)/m
+  b.fx+=u*x*k;b.fy+=u*y*k
+  if(b.p.p){b.p.fx+=(1-u)*x*k;b.p.fy+=(1-u)*y*k}
  }
+ }
+ }
+ for(const b of nodes)if(b.p){
  b.vx=drag*((b.vx||0)+dt*L*22*b.fx);b.vy=drag*((b.vy||0)+dt*L*22*b.fy)
  const scale=dt/Math.sqrt(1+(b.vx*b.vx+b.vy*b.vy)/(230*230))
  b.x+=b.vx*scale;b.y+=b.vy*scale
@@ -208,7 +269,7 @@ function draw(){
  ctx.beginPath();ctx.lineWidth=1.8*s;ctx.arc(b.X,b.Y,(b.open?4.9:4)*s,0,Math.PI*2);ctx.fillStyle=b.open?'white':'black';ctx.fill();if(b.open)ctx.stroke()
  }
  ctx.globalAlpha=1
- for(const [x,y,r,b] of masks)ctx.clearRect(x,y,r-x,b-y)
+
 }
 let last=0,acc=0
 function frame(t){
