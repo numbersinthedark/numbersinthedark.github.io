@@ -64,20 +64,20 @@ function start(){
  c.style.height='0px';c.style.width='0px';measure()
 
  W=document.documentElement.clientWidth;H=Math.max(innerHeight,document.documentElement.scrollHeight);L=Math.min(85,W*.18,H*.22)
- let d=devicePixelRatio;c.width=W*d;c.height=H*d;c.style.width=W+'px';c.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)
+ let d=Math.min(2,devicePixelRatio,Math.sqrt(6000000/(W*H)));c.width=W*d;c.height=H*d;c.style.width=W+'px';c.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)
 
- nodes=[]; trees=[]; order=[]
+ nodes=[]; trees=[]; order=[];quiet=age=acc=0; asleep=false;current=null
  for(let i=0;i<3;i++){
  let root,tries=0
  do{tries++;root={x:8+rand()*(W-16),y:8+rand()*(H-16),open:true}}
  while(tries<3000&&(blocked(root)||nodes.some(q=>dist(q,root)<(tries>150?16:Math.min(2.3*L,W*.27,H*.27)))||tries<100&&![0,1,2,3,4,5,6,7].some(i=>legal(point(root,i*Math.PI/4),nodes))))
  if(blocked(root)||nodes.some(q=>dist(q,root)<16)){nodes=[];kids=[];phase='done';return}
- nodes.push(root);trees.push({root,front:[root]})
+ root.tree=root;nodes.push(root);trees.push({root,front:[root]})
  }
  kids=[];phase='rest';time=0;wait=.45
 }
 let trees,order,current
-function point(p,a,r=L){return {p,a,x:p.x+r*Math.cos(a),y:p.y+r*Math.sin(a),open:!p.open}}
+function point(p,a,r=L){return {p,a,tree:p.tree,x:p.x+r*Math.cos(a),y:p.y+r*Math.sin(a),open:!p.open}}
 function gap(q,b){
  let a=b.p,x=b.x-a.x,y=b.y-a.y,t=Math.max(0,Math.min(1,((q.x-a.x)*x+(q.y-a.y)*y)/(x*x+y*y)))
  return Math.hypot(q.x-a.x-t*x,q.y-a.y-t*y)
@@ -95,6 +95,32 @@ function legal(b,others){
  }
  return true
 }
+
+const LIMIT=8, RADIUS=1.65, DT=1/90
+let quiet=0,age=0,asleep=false
+function crowded(pool,added){
+ const r2=(RADIUS*L)**2
+ const near=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2<=r2
+ return pool.some(center=>{
+ if(!added.some(b=>near(center,b)))return false
+ let n=0
+ for(const b of pool)if(near(center,b)&&++n>LIMIT)return true
+ return false
+ })
+}
+function retire(){
+ const root=current.root
+ nodes=nodes.filter(b=>b.tree!==root)
+ // Replace the entire tree, including its seed. Keep seeds first.
+ for(let i=0;i<160;i++){
+ let b={x:8+rand()*(W-16),y:8+rand()*(H-16),open:true}
+ if(blocked(b)||nodes.some(q=>dist(b,q)<.85*L||(q.p&&gap(b,q)<12))||crowded([...nodes,b],[b]))continue
+ if(![0,1,2,3,4,5,6,7].some(j=>legal(point(b,j*Math.PI/4),nodes)))continue
+ b.tree=b;nodes.unshift(b);current.root=b;current.front=[b];break
+ }
+ if(current.root===root)trees=trees.filter(t=>t!==current)
+ phase='rest';time=age=quiet=0;wait=.45;asleep=false
+}
 function roll(){
  if(!order.length){
  order=trees.filter(t=>t.front.length)
@@ -108,13 +134,14 @@ function roll(){
  for(let p of active){let n=Math.floor(rand()*3);while(n--)requests.push({p,key:rand()})}
  for(let {p} of requests.sort((a,b)=>a.key-b.key)){
  let a=rand()*2*Math.PI
- for(let i=0;i<720;i++){
+ for(let i=0;i<96;i++){
  let b=point(p,a+i*2.399963229728653)
  if(legal(b,pool)){kids.push(b);pool.push(b);break}
  }}
  time=0
 
- if(kids.length){nodes.push(...kids);phase='grow'}
+ if(kids.length&&crowded(pool,kids)){kids=[];phase='fade';return}
+ if(kids.length){nodes.push(...kids);phase='grow';age=quiet=0;asleep=false}
  else{
  if(active[0]!==current.root)current.front=[]
  wait=.22
@@ -123,7 +150,7 @@ function roll(){
 
 function settle(){
  // Repel all pairs in Cartesian space. Project motion onto rigid links.
- const dt=1/60,drag=Math.exp(-2.65*dt)
+ const dt=DT,drag=Math.exp(-(2.65+Math.min(6,Math.max(0,age-2)*2))*dt)
  for(const b of nodes){b.fx=b.fy=0;b.ox=b.x;b.oy=b.y}
  for(let i=0;i<nodes.length;i++){
  const b=nodes[i]
@@ -140,12 +167,12 @@ function settle(){
  if(m>0&&m<25){b.fx+=x*push(m)/m;b.fy+=y*push(m)/m}
  }
  b.vx=drag*((b.vx||0)+dt*L*22*b.fx);b.vy=drag*((b.vy||0)+dt*L*22*b.fy)
- const scale=Math.min(dt,4/(Math.hypot(b.vx,b.vy)||1))
+ const scale=dt/Math.sqrt(1+(b.vx*b.vx+b.vy*b.vy)/(230*230))
  b.x+=b.vx*scale;b.y+=b.vy*scale
  }
  for(let pass=0;pass<12;pass++){
- for(let j=3;j<nodes.length;j++){
- let b=nodes[pass%2?nodes.length+2-j:j],p=b.p,x=b.x-p.x,y=b.y-p.y
+ for(let j=trees.length;j<nodes.length;j++){
+ let b=nodes[pass%2?nodes.length+trees.length-1-j:j],p=b.p,x=b.x-p.x,y=b.y-p.y
  const k=(1-L/Math.hypot(x,y))*(p.p?.5:1)
  b.x-=k*x;b.y-=k*y
  if(p.p){p.x+=k*x;p.y+=k*y}
@@ -156,16 +183,16 @@ function settle(){
  b.target=Math.atan2(b.y-b.p.y,b.x-b.p.x)
  b.x=b.p.x+L*Math.cos(b.target);b.y=b.p.y+L*Math.sin(b.target)
  }
- for(const b of nodes)if(b.p&&(!legal(b,nodes)||Math.hypot(b.x-b.ox,b.y-b.oy)>5)){ok=false;break}
+ for(const b of nodes)if(b.p&&(!legal(b,nodes)||Math.hypot(b.x-b.ox,b.y-b.oy)>3)){ok=false;break}
  if(!ok){
- for(const b of nodes){b.x=b.ox;b.y=b.oy;b.group=[b]}
- for(let i=nodes.length-1;i>=3;i--){
+ for(const b of nodes){b.x=b.ox;b.y=b.oy;b.group=b.group||[];b.group.length=0;b.group.push(b)}
+ for(let i=nodes.length-1;i>=trees.length;i--){
  let b=nodes[i];b.p.group.push(...b.group)
  let delta=Math.atan2(Math.sin(b.target-b.a),Math.cos(b.target-b.a))
- for(let n=0;n<5&&Math.abs(delta)>1e-7;n++,delta*=.5){
+ for(let n=0;n<4&&Math.abs(delta)>1e-6;n++,delta*=.5){
  const a=b.a+delta,x=b.p.x+L*Math.cos(a)-b.x,y=b.p.y+L*Math.sin(a)-b.y
  for(const q of b.group){q.x+=x;q.y+=y}
- if(b.group.every(q=>Math.hypot(q.x-q.ox,q.y-q.oy)<=5&&legal(q,nodes))){b.a=a;break}
+ if(b.group.every(q=>Math.hypot(q.x-q.ox,q.y-q.oy)<=3&&legal(q,nodes))){b.a=a;break}
  for(const q of b.group){q.x-=x;q.y-=y}
  }
  }
@@ -175,32 +202,57 @@ function settle(){
  b.vx=(b.x-b.ox)/dt;b.vy=(b.y-b.oy)/dt
  }
 }
+
 function tick(){
- time+=1/60
+ time+=DT
+ if(phase==='fade'){if(time>=.8)retire();return}
+ if(!asleep){
+ age+=DT
  settle()
- if(phase==='grow'){
- if(time>=1.25){
- current.front=kids;kids=[];phase='rest';time=0;wait=.65
+ // Require every node to stay within a subpixel neighborhood.
+ if(!quiet)for(const b of nodes){b.anchorX=b.x;b.anchorY=b.y}
+ let slow=true
+ for(const b of nodes)if((b.x-b.anchorX)**2+(b.y-b.anchorY)**2>.75**2){slow=false;break}
+ quiet=slow?quiet+DT:0
+ if(quiet>=.4){
+ asleep=true
+ for(const b of nodes){b.vx=b.vy=0;b.ox=b.x;b.oy=b.y}
  }
- }else{
- if(phase==='rest'&&time>=wait)roll()
  }
+ if(phase==='grow'&&time>=1.25){
+ current.front=kids;kids=[];phase='rest';time=0;wait=.12
+ }else if(phase==='rest'&&asleep&&time>=wait)roll()
 }
 function draw(){
  ctx.clearRect(0,0,W,H)
- let u=Math.min(1,time/1.05),g=u*u*(3-2*u),growing=phase==='grow'
- let all=growing?nodes.slice(0,-kids.length).concat(kids.map(b=>point(b.p,b.a,L*g))):nodes
- ctx.lineWidth=1;ctx.beginPath()
- for(let b of all)if(b.p){ctx.moveTo(b.p.x,b.p.y);ctx.lineTo(b.x,b.y)}
- ctx.stroke();ctx.lineWidth=1.25
- for(let [i,b] of all.entries()){
- let s=growing&&i>=nodes.length-kids.length?Math.max(0,(time-1.05)/.2):1
+ const u=Math.min(1,time/1.05),g=u*u*(3-2*u),growing=phase==='grow'
+ const fade=phase==='fade'?Math.max(0,1-time/.8):1
+ const a=Math.min(1,acc)
+ for(let i=0;i<nodes.length;i++){
+ const b=nodes[i],kid=growing&&i>=nodes.length-kids.length
+ b.X=b.x+(1-a)*((b.ox??b.x)-b.x)
+ b.Y=b.y+(1-a)*((b.oy??b.y)-b.y)
+ if(kid){b.X=b.p.X+(b.X-b.p.X)*g;b.Y=b.p.Y+(b.Y-b.p.Y)*g}
+ if(!b.p)continue
+ ctx.globalAlpha=b.tree===current?.root?fade:1
+ ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(b.p.X,b.p.Y);ctx.lineTo(b.X,b.Y);ctx.stroke()
+ }
+ for(let i=0;i<nodes.length;i++){
+ const b=nodes[i]
+ let s=growing&&i>=nodes.length-kids.length?Math.min(1,Math.max(0,(time-1.05)/.2)):1
  if(!s)continue
- ctx.beginPath();ctx.lineWidth=1.8*s;ctx.arc(b.x,b.y,(b.open?4.9:4)*s,0,Math.PI*2);ctx.fillStyle=b.open?'white':'black';ctx.fill();if(b.open)ctx.stroke()
- }}
+ ctx.globalAlpha=b.tree===current?.root?fade:1
+ ctx.beginPath();ctx.lineWidth=1.8*s;ctx.arc(b.X,b.Y,(b.open?4.9:4)*s,0,Math.PI*2);ctx.fillStyle=b.open?'white':'black';ctx.fill();if(b.open)ctx.stroke()
+ }
+ ctx.globalAlpha=1
+}
 let last=0,acc=0
 function frame(t){
- if(!paused){acc+=Math.min(100,t-last)*rate*.06;while(acc>=1){tick();acc--}}
+ if(!paused){
+ const begin=performance.now()
+ acc+=Math.min(24,t-last)*rate/(1000*DT)
+ while(acc>=1){tick();acc--;if(performance.now()-begin>6){acc%=1;break}}
+ }
  last=t;draw();requestAnimationFrame(frame)
 }
 const pauseBtn=document.querySelector('#pause'),speedBtn=document.querySelector('#speed')
